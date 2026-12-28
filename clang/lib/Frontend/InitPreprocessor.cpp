@@ -1538,6 +1538,8 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
     Builder.defineMacro("__SANITIZE_THREAD__");
   if (LangOpts.Sanitize.has(SanitizerKind::AllocToken))
     Builder.defineMacro("__SANITIZE_ALLOC_TOKEN__");
+  if (LangOpts.Sanitize.has(SanitizerKind::ShadowCallStack))
+    Builder.defineMacro("__SANITIZE_SHADOW_CALL_STACK__");
 
   if (LangOpts.PointerFieldProtectionABI)
     Builder.defineMacro("__POINTER_FIELD_PROTECTION_ABI__");
