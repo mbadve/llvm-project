@@ -507,7 +507,8 @@ public:
   }
 #endif
 
-#if defined(_LIBUNWIND_USE_CET) || defined(_LIBUNWIND_USE_GCS)
+#if defined(_LIBUNWIND_USE_CET) || defined(_LIBUNWIND_USE_GCS) ||             \
+    defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
   virtual void *get_registers() {
     _LIBUNWIND_ABORT("get_registers not implemented");
   }
@@ -995,7 +996,8 @@ public:
   virtual uintptr_t getDataRelBase();
 #endif
 
-#if defined(_LIBUNWIND_USE_CET) || defined(_LIBUNWIND_USE_GCS)
+#if defined(_LIBUNWIND_USE_CET) || defined(_LIBUNWIND_USE_GCS) ||             \
+    defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
   virtual void *get_registers() { return &_registers; }
 #endif
 
@@ -3163,6 +3165,12 @@ int UnwindCursor<A, R>::stepThroughSigReturn(Registers_riscv &) {
   const pint_t sigctx = _registers.getSP() + kOffsetSpToSigcontext;
   _registers.setIP(_addressSpace.get64(sigctx));
   for (int i = UNW_RISCV_X1; i <= UNW_RISCV_X31; ++i) {
+#if defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
+    // The x3 (gp) slot is an offset (see __unw_getcontext). A signal handler
+    // leaves gp as it found it, so the offset is already right.
+    if (i == UNW_RISCV_X3)
+      continue;
+#endif
     uint64_t value = _addressSpace.get64(sigctx + static_cast<pint_t>(i * 8));
     _registers.setRegister(i, value);
   }
@@ -3461,7 +3469,8 @@ bool UnwindCursor<A, R>::isReadableAddr(const pint_t addr) const {
 }
 #endif
 
-#if defined(_LIBUNWIND_USE_CET) || defined(_LIBUNWIND_USE_GCS)
+#if defined(_LIBUNWIND_USE_CET) || defined(_LIBUNWIND_USE_GCS) ||             \
+    defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
 extern "C" void *__libunwind_shstk_get_registers(unw_cursor_t *cursor) {
   AbstractUnwindCursor *co = (AbstractUnwindCursor *)cursor;
   return co->get_registers();

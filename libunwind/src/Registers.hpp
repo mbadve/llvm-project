@@ -4237,6 +4237,16 @@ typedef double fp_t;
 # define __riscv_flen 64
 #endif
 
+#if defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
+// Registers_riscv::jumpto(), implemented in assembly.
+extern "C" void __libunwind_Registers_riscv_jumpto(void) __asm__(
+    "_ZN9libunwind15Registers_riscv6jumptoEv");
+
+extern "C" void *__libunwind_shstk_get_jump_target() {
+  return reinterpret_cast<void *>(&__libunwind_Registers_riscv_jumpto);
+}
+#endif
+
 /// Registers_riscv holds the register state of a thread.
 class _LIBUNWIND_HIDDEN Registers_riscv {
 public:

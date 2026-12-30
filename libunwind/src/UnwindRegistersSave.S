@@ -1258,10 +1258,18 @@ DEFINE_LIBUNWIND_FUNCTION(__unw_getcontext)
 #
 DEFINE_LIBUNWIND_FUNCTION(__unw_getcontext)
   ISTORE    x1, (RISCV_ISIZE * 0)(a0) // store ra as pc
-#if defined(__riscv_32e)
-  .irp i,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+#if defined(__SANITIZE_SHADOW_CALL_STACK__)
+  // x3 (gp) is the shadow call stack pointer, whose value must not be written to
+  // memory. Its slot instead holds the offset to apply to the live gp in
+  // jumpto(); CFI for the shadow call stack adjusts it while unwinding.
+  ISTORE    x0, (RISCV_ISIZE * 3)(a0)
 #else
-  .irp i,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+  ISTORE    x3, (RISCV_ISIZE * 3)(a0)
+#endif
+#if defined(__riscv_32e)
+  .irp i,1,2,4,5,6,7,8,9,10,11,12,13,14,15
+#else
+  .irp i,1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
 #endif
     ISTORE x\i, (RISCV_ISIZE * \i)(a0)
   .endr

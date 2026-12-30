@@ -1239,7 +1239,14 @@ DEFINE_LIBUNWIND_FUNCTION(_ZN9libunwind15Registers_riscv6jumptoEv)
 
   // x0 is zero
   ILOAD    x1, (RISCV_ISIZE * 0)(a0) // restore pc into ra
-  .irp i,2,3,4,5,6,7,8,9
+#if defined(__SANITIZE_SHADOW_CALL_STACK__)
+  // The x3 (gp) slot is an offset. See __unw_getcontext
+  ILOAD    x5, (RISCV_ISIZE * 3)(a0)
+  add      x3, x3, x5                // x5 is restored below
+#else
+  ILOAD    x3, (RISCV_ISIZE * 3)(a0)
+#endif
+  .irp i,2,4,5,6,7,8,9
     ILOAD x\i, (RISCV_ISIZE * \i)(a0)
   .endr
   // skip a0 for now

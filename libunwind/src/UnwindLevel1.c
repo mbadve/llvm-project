@@ -47,7 +47,26 @@
 // instructions, so for these architectures, normal function calls should be
 // avoided when invoking the `jumpto()` function. To do this, we use inline
 // assemblies to "goto" the `jumpto()` for these architectures.
-#if !defined(_LIBUNWIND_USE_CET) && !defined(_LIBUNWIND_USE_GCS)
+#if defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
+// RISC-V software shadow call stack.
+// Jump to jumpto() from here, so that the only entry it has pushed and
+// not popped is the one of the function expanding this macro (unwind_phase2).
+// Pop that one; jumpto() adds the offset for the unwound frames, held in the
+// cursor's gp slot. payload is unused.
+#define __unw_phase2_resume(cursor, payload)                                   \
+  do {                                                                         \
+    (void)(payload);                                                           \
+    void *shstkRegContext = __libunwind_shstk_get_registers((cursor));         \
+    void *shstkJumpAddress = __libunwind_shstk_get_jump_target();              \
+    __asm__ volatile("addi gp, gp, %2\n\t"                                     \
+                     "mv a0, %0\n\t"                                           \
+                     "jr %1\n\t"                                               \
+                     :                                                         \
+                     : "r"(shstkRegContext), "r"(shstkJumpAddress),            \
+                       "i"(-(__riscv_xlen / 8))                                \
+                     : "a0");                                                  \
+  } while (0)
+#elif !defined(_LIBUNWIND_USE_CET) && !defined(_LIBUNWIND_USE_GCS)
 #define __unw_phase2_resume(cursor, payload)                                   \
   do {                                                                         \
     __unw_resume_with_frames_walked((cursor), (payload));                      \

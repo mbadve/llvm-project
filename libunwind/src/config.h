@@ -84,6 +84,12 @@
   #endif
 #endif
 
+#if defined(__riscv)
+#if defined(__SANITIZE_SHADOW_CALL_STACK__)
+#define _LIBUNWIND_USE_SHADOW_CALL_STACK 1
+#endif
+#endif
+
 #define STR(a) #a
 #define XSTR(a) STR(a)
 #define SYMBOL_NAME(name) XSTR(__USER_LABEL_PREFIX__) #name
