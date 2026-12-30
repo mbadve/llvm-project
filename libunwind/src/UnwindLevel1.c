@@ -109,6 +109,36 @@
   } while (0)
 #endif
 
+#if defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
+// After a step, compare the return address with the shadow call stack. *offset
+// is the cursor's gp slot before the step, and is updated. A frame that pushed
+// has CFI lowering it by one entry; other frames are not checked. Returns false
+// on a mismatch. Always inlined so that gp is unwind_phase2()'s. The address of
+// the shadow call stack entry is formed in a register and not stored.
+static __inline__ __attribute__((__always_inline__)) bool
+check_shadow_call_stack(unw_cursor_t *cursor, uintptr_t *offset) {
+  unw_word_t gp, ip;
+  __unw_get_reg(cursor, UNW_RISCV_X3, &gp);
+  uintptr_t previous = *offset;
+  *offset = (uintptr_t)gp;
+  if (*offset != previous - sizeof(uintptr_t))
+    return true;
+  __unw_get_reg(cursor, UNW_REG_IP, &ip);
+  uintptr_t entry;
+  __asm__ __volatile__(
+      "add %0, gp, %1\n\t"
+#if __riscv_xlen == 64
+      "ld %0, 0(%0)"
+#else
+      "lw %0, 0(%0)"
+#endif
+      : "=&r"(entry)
+      : "r"(*offset - sizeof(uintptr_t))
+      : "memory");
+  return entry == (uintptr_t)ip;
+}
+#endif
+
 // We need this helper function as the semantics of casting between integers and
 // function pointers mean that we end up with a function pointer without the
 // correct signature. Instead we assign to an integer with a matching schema,
@@ -243,6 +273,8 @@ unwind_phase2(unw_context_t *uc, unw_cursor_t *cursor,
   unsigned long shadowStackTop = 0;
   if (__chkfeat(_CHKFEAT_GCS))
     shadowStackTop = (unsigned long)__gcspr();
+#elif defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
+  uintptr_t scsOffset = 0; // __unw_getcontext() stores 0 in the gp slot.
 #endif
   // Walk each frame until we reach where search phase said to stop.
   while (true) {
@@ -308,6 +340,9 @@ unwind_phase2(unw_context_t *uc, unw_cursor_t *cursor,
       if (retInNormalStack != retInShadowStack)
         return _URC_FATAL_PHASE2_ERROR;
     }
+#elif defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
+    if (!check_shadow_call_stack(cursor, &scsOffset))
+      return _URC_FATAL_PHASE2_ERROR;
 #endif
     ++framesWalked;
     // If there is a personality routine, tell it we are unwinding.
@@ -381,8 +416,15 @@ unwind_phase2_forced(unw_context_t *uc, unw_cursor_t *cursor,
   // uc is initialized by __unw_getcontext in the parent frame. The first stack
   // frame walked is unwind_phase2_forced.
   unsigned framesWalked = 1;
+#if defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
+  uintptr_t scsOffset = 0; // __unw_getcontext() stores 0 in the gp slot.
+#endif
   // Walk each frame until we reach where search phase said to stop
   while (__unw_step_stage2(cursor) > 0) {
+#if defined(_LIBUNWIND_USE_SHADOW_CALL_STACK)
+    if (!check_shadow_call_stack(cursor, &scsOffset))
+      return _URC_FATAL_PHASE2_ERROR;
+#endif
 
     // Update info about this frame.
     unw_proc_info_t frameInfo;
